@@ -247,13 +247,9 @@ guards, and pagination bounds.
 
 ## Tech Stack
 
-- **Go** — core language
-- **Cobra** — CLI framework
-- **Chi** — HTTP router
-- **GORM** — ORM
-- **PostgreSQL** — database
-- **SQLite (test only)** — in-memory test database
-
-## Note
-
-This project is in an early stage of development.
+- **Go** – core language
+- **Cobra** – CLI framework
+- **Chi** – HTTP router
+- **GORM** – ORM
+- **PostgreSQL** – database
+- **SQLite (test only)** – in-memory test database
