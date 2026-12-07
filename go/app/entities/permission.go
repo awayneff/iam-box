@@ -10,7 +10,7 @@ type Permission struct {
 	Action       string    `gorm:"column:action;not null;index:idx_user_resource" json:"action"`
 	ResourceType string    `gorm:"column:resource_type;not null;index:idx_user_resource" json:"resource_type"`
 	ResourceID   *string   `gorm:"column:resource_id" json:"resource_id,omitempty"`
-	GrantedAt    time.Time `gorm:"column:granted_at;default:now()" json:"granted_at"`
+	GrantedAt    time.Time `gorm:"column:granted_at;autoCreateTime" json:"granted_at"`
 	CreatedBy    *string   `gorm:"column:created_by" json:"created_by,omitempty"`
 }
 

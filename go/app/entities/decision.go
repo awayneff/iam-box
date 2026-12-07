@@ -12,7 +12,7 @@ type Decision struct {
 	ResourceID   *string   `gorm:"column:resource_id" json:"resource_id,omitempty"`
 	Allowed      bool      `gorm:"column:allowed;not null" json:"allowed"`
 	Reason       string    `gorm:"column:reason;type:text" json:"reason"`
-	Timestamp    time.Time `gorm:"column:timestamp;default:now();index" json:"timestamp"`
+	Timestamp    time.Time `gorm:"column:timestamp;autoCreateTime;index" json:"timestamp"`
 }
 
 func (Decision) TableName() string {

@@ -8,6 +8,7 @@ import (
 	"iam-box/app/entities"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type PermissionRepository struct {
@@ -18,12 +19,14 @@ func NewPermissionRepository(db *gorm.DB) *PermissionRepository {
 	return &PermissionRepository{db: db}
 }
 
-// Create - grant a new permission
-func (r *PermissionRepository) Create(ctx context.Context, p *entities.Permission) error {
-	return r.db.WithContext(ctx).Create(p).Error
+func (r *PermissionRepository) Create(ctx context.Context, p *entities.Permission) (bool, error) {
+	res := r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{DoNothing: true}).
+		Create(p)
+	return res.RowsAffected > 0, res.Error
 }
 
-// Repository layer — returns the permission, not just bool
+// Find
 func (r *PermissionRepository) Find(ctx context.Context, userID, action, resourceType string, resourceID *string) (*entities.Permission, error) {
 	var perm entities.Permission
 
@@ -44,7 +47,6 @@ func (r *PermissionRepository) Find(ctx context.Context, userID, action, resourc
 	return &perm, err
 }
 
-// List - paginated permissions
 func (r *PermissionRepository) List(ctx context.Context, limit, offset int) ([]entities.Permission, error) {
 	var perms []entities.Permission
 	err := r.db.WithContext(ctx).
@@ -55,7 +57,6 @@ func (r *PermissionRepository) List(ctx context.Context, limit, offset int) ([]e
 	return perms, err
 }
 
-// GetByID - find permission by ID
 func (r *PermissionRepository) GetByID(ctx context.Context, id uint) (*entities.Permission, error) {
 	var perm entities.Permission
 	err := r.db.WithContext(ctx).First(&perm, id).Error
@@ -65,7 +66,6 @@ func (r *PermissionRepository) GetByID(ctx context.Context, id uint) (*entities.
 	return &perm, err
 }
 
-// GetByUser - find all permissions for a user
 func (r *PermissionRepository) GetByUser(ctx context.Context, userID string, limit, offset int) ([]entities.Permission, error) {
 	var perms []entities.Permission
 	err := r.db.WithContext(ctx).
@@ -77,12 +77,7 @@ func (r *PermissionRepository) GetByUser(ctx context.Context, userID string, lim
 	return perms, err
 }
 
-// Check - the key processing unit
-// it allows or denies the access to the resource
-// and also logs it as a decision
-// this one is also potentially heavy loaded
-// and should take advantage of the caching (Redis)
-func (r *PermissionRepository) Check(ctx context.Context, userID, action, resourceType, resourceID *string) (bool, error) {
+func (r *PermissionRepository) Check(ctx context.Context, userID, action, resourceType string, resourceID *string) (bool, error) {
 	var count int64
 
 	query := r.db.WithContext(ctx).Model(&entities.Permission{}).
@@ -100,7 +95,6 @@ func (r *PermissionRepository) Check(ctx context.Context, userID, action, resour
 	return count > 0, err
 }
 
-// Delete - remove a permission
 func (r *PermissionRepository) Delete(ctx context.Context, id uint) error {
 	return r.db.WithContext(ctx).Delete(&entities.Permission{}, id).Error
 }

@@ -32,9 +32,14 @@ var grantCmd = &cobra.Command{
 			resourceID = &args[3]
 		}
 
-		err := permissionService.Grant(context.Background(), userID, action, resourceType, resourceID)
+		created, err := permissionService.Grant(context.Background(), userID, action, resourceType, resourceID)
 		if err != nil {
 			fmt.Printf("❌ Failed: %v\n", err)
+			return
+		}
+
+		if !created {
+			fmt.Println("ℹ️  Permission already exists")
 			return
 		}
 

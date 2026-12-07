@@ -31,8 +31,8 @@ var listByUserCmd = &cobra.Command{
 
 		userID := args[0]
 
-		limit := listLimit
-		offset := listOffset
+		limit := listUserLimit
+		offset := listUserOffset
 
 		if limit < 1 || limit > 1000 {
 			fmt.Println("limit must be between 1 and 1000")
