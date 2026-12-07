@@ -5,6 +5,7 @@ package controllers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"iam-box/app/api"
 	"iam-box/app/dto/http/requests"
 	"iam-box/app/dto/http/responses"
@@ -32,12 +33,7 @@ func NewPermissionController(permissionService service.PermissionService) *permi
 }
 
 func (c *permissionController) Grant(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		api.RespondWithBadMethod(w, map[string]string{"message": "Expected method POST"})
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
 	var req requests.UnifiedPermissionRequest
@@ -51,8 +47,14 @@ func (c *permissionController) Grant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := c.permissionService.Grant(ctx, req.UserID, req.Action, req.ResourceType, req.ResourceID); err != nil {
+	created, err := c.permissionService.Grant(ctx, req.UserID, req.Action, req.ResourceType, req.ResourceID)
+	if err != nil {
 		api.RespondWithInternalError(w, err)
+		return
+	}
+
+	if !created {
+		api.RespondWithOK(w, map[string]string{"message": "permission already exists"})
 		return
 	}
 
@@ -60,21 +62,14 @@ func (c *permissionController) Grant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *permissionController) GetByUser(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		api.RespondWithBadMethod(w, map[string]string{"message": "Expected method GET"})
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
 	userID := chi.URLParam(r, "user_id")
 
-	limit := api.ParseIntQuery(r, "limit", 100)
-	offset := api.ParseIntQuery(r, "offset", 0)
-
-	if limit > 1000 {
-		api.RespondWithError(w, http.StatusBadRequest, errs.ErrLimitViolation.Error())
+	limit, offset, err := api.ParsePagination(r, api.DefaultLimit)
+	if err != nil {
+		api.RespondWithError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -82,11 +77,14 @@ func (c *permissionController) GetByUser(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		api.RespondWithInternalError(w, err)
 		return
-	} else if permissions == nil {
+	}
+
+	if permissions == nil {
 		api.RespondWithJSON(w, http.StatusOK, responses.GetPermissionsResponse{
 			Permissions: []responses.Permission{},
 			Count:       0,
 		})
+		return
 	}
 
 	perms := make([]responses.Permission, len(*permissions))
@@ -94,7 +92,7 @@ func (c *permissionController) GetByUser(w http.ResponseWriter, r *http.Request)
 		perms[i] = responses.Permission{
 			ID:           p.ID,
 			UserID:       p.UserID,
-			Action:       string(p.Action),
+			Action:       p.Action,
 			ResourceType: p.ResourceType,
 			ResourceID:   p.ResourceID,
 			GrantedAt:    p.GrantedAt,
@@ -109,12 +107,7 @@ func (c *permissionController) GetByUser(w http.ResponseWriter, r *http.Request)
 }
 
 func (c *permissionController) Check(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		api.RespondWithBadMethod(w, map[string]string{"message": "Expected method POST"})
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
 	var req requests.UnifiedPermissionRequest
@@ -128,27 +121,17 @@ func (c *permissionController) Check(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	can, err := c.permissionService.Check(ctx, req.UserID, req.Action, req.ResourceType, req.ResourceID)
+	allowed, err := c.permissionService.Check(ctx, req.UserID, req.Action, req.ResourceType, req.ResourceID)
 	if err != nil {
 		api.RespondWithInternalError(w, err)
 		return
 	}
 
-	if can {
-		api.RespondWithJSON(w, http.StatusOK, map[string]string{"message": "access granted"})
-		return
-	}
-
-	api.RespondWithJSON(w, http.StatusForbidden, map[string]string{"message": "access rejected"})
+	api.RespondWithOK(w, map[string]bool{"allowed": allowed})
 }
 
 func (c *permissionController) Revoke(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodDelete {
-		api.RespondWithBadMethod(w, map[string]string{"message": "Expected method DELETE"})
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
 	var req requests.UnifiedPermissionRequest
@@ -163,6 +146,10 @@ func (c *permissionController) Revoke(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := c.permissionService.Revoke(ctx, req.UserID, req.Action, req.ResourceType, req.ResourceID); err != nil {
+		if errors.Is(err, errs.ErrPermissionNotFound) {
+			api.RespondWithNotFound(w, "permission")
+			return
+		}
 		api.RespondWithInternalError(w, err)
 		return
 	}

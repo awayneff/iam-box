@@ -6,7 +6,6 @@ import (
 	"context"
 	"iam-box/app/api"
 	"iam-box/app/dto/http/responses"
-	errs "iam-box/app/errors"
 	"iam-box/app/service"
 	"net/http"
 	"time"
@@ -29,19 +28,12 @@ func NewDecisionController(decisionService service.DecisionService) *decisionCon
 }
 
 func (c *decisionController) List(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		api.RespondWithBadMethod(w, map[string]string{"message": "Expected method GET"})
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
-	limit := api.ParseIntQuery(r, "limit", 100)
-	offset := api.ParseIntQuery(r, "offset", 0)
-
-	if limit > 1000 {
-		api.RespondWithError(w, http.StatusBadRequest, errs.ErrLimitViolation.Error())
+	limit, offset, err := api.ParsePagination(r, api.DefaultLimit)
+	if err != nil {
+		api.RespondWithError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -65,7 +57,7 @@ func (c *decisionController) List(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	api.RespondWithCreated(w, responses.DecisiosnResponse{
+	api.RespondWithOK(w, responses.DecisionsResponse{
 		Decisions: d,
 		Count:     len(d),
 	})

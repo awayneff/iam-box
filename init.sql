@@ -1,7 +1,3 @@
--- Create extension for better performance
-CREATE EXTENSION IF NOT EXISTS "btree_gin";
-
--- Permissions table (who can do what)
 CREATE TABLE permissions (
     id SERIAL PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -12,7 +8,6 @@ CREATE TABLE permissions (
     created_by TEXT
 );
 
--- Audit log (every decision)
 CREATE TABLE decisions (
     id SERIAL PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -24,8 +19,10 @@ CREATE TABLE decisions (
     timestamp TIMESTAMP DEFAULT NOW()
 );
 
--- Indexes for performance
 CREATE INDEX idx_permissions_user ON permissions(user_id);
 CREATE INDEX idx_permissions_resource ON permissions(resource_type, resource_id);
 CREATE INDEX idx_decisions_user ON decisions(user_id);
 CREATE INDEX idx_decisions_timestamp ON decisions(timestamp);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_permissions_unique
+    ON permissions (user_id, action, resource_type, COALESCE(resource_id, ''));

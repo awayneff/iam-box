@@ -4,9 +4,10 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"iam-box/app/entities"
+	errs "iam-box/app/errors"
 	"iam-box/app/repository"
+	"log"
 	"time"
 )
 
@@ -34,33 +35,27 @@ func NewPermissionService(
 		decisionRepository:   decisionRepository,
 	}
 }
-
 func (s *PermissionService) Grant(
 	ctx context.Context,
 	userID, action, resourceType string,
 	resourceID *string,
-) error {
-	// 1. Check if a wildcard already exists
-	wildcardExists, err := s.permissionRepository.Check(ctx, &userID, &action, &resourceType, nil)
+) (bool, error) {
+	wildcardExists, err := s.permissionRepository.Check(ctx, userID, action, resourceType, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if wildcardExists {
-		// User already can do this action on ALL resources
-		// No need to grant specific permission
-		return nil
+		return false, nil
 	}
 
-	// 2. Check if specific permission already exists
-	specificExists, err := s.permissionRepository.Check(ctx, &userID, &action, &resourceType, resourceID)
+	specificExists, err := s.permissionRepository.Check(ctx, userID, action, resourceType, resourceID)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if specificExists {
-		// Already granted
-		return nil
+		return false, nil
 	}
 
 	return s.permissionRepository.Create(ctx, &entities.Permission{
@@ -117,32 +112,34 @@ func (s *PermissionService) GetByUser(ctx context.Context, userID string, limit,
 }
 
 func (s *PermissionService) Check(ctx context.Context, userID, action, resourceType string, resourceID *string) (bool, error) {
-	allowed, err := s.permissionRepository.Check(ctx, &userID, &action, &resourceType, resourceID)
+	allowed, err := s.permissionRepository.Check(ctx, userID, action, resourceType, resourceID)
 	if err != nil {
 		return false, err
 	}
 
-	return allowed, s.decisionRepository.Log(ctx, &entities.Decision{
+	if logErr := s.decisionRepository.Log(ctx, &entities.Decision{
 		UserID:       userID,
 		Action:       action,
 		ResourceType: resourceType,
 		ResourceID:   resourceID,
 		Allowed:      allowed,
-		Timestamp:    time.Now(), // the key to the log correction
-	})
+		Timestamp:    time.Now(),
+	}); logErr != nil {
+		log.Printf("failed to write decision log: %v", logErr)
+	}
+
+	return allowed, nil
 }
 
 func (s *PermissionService) Revoke(ctx context.Context, userID, action, resourceType string, resourceID *string) error {
-	// Find the exact permission
 	perm, err := s.permissionRepository.Find(ctx, userID, action, resourceType, resourceID)
 	if err != nil {
 		return err
 	}
 
 	if perm == nil {
-		return fmt.Errorf("permission not found")
+		return errs.ErrPermissionNotFound
 	}
 
-	// Delete by ID
 	return s.permissionRepository.Delete(ctx, perm.ID)
 }

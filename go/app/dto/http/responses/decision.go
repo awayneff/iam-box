@@ -15,7 +15,7 @@ type Decision struct {
 	Timestamp    time.Time `json:"timestamp"`
 }
 
-type DecisiosnResponse struct {
-	Decisions []Decision `json:"decision"`
+type DecisionsResponse struct {
+	Decisions []Decision `json:"decisions"`
 	Count     int        `json:"count"`
 }

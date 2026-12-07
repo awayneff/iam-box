@@ -1,8 +1,25 @@
 services:
-  # iambox:
-  #   build: .
-  #   ports:
-  #     - 8080:8080
+  iam-box:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: iam-box
+    ports:
+      - "8080:8080"
+    environment:
+      IAM_DB_HOST: postgres
+      IAM_DB_USER: iam_user
+      IAM_DB_PASSWORD: iam_password
+      IAM_DB_NAME: iam_db
+      IAM_DB_PORT: "5432"
+      IAM_API_KEY: ${IAM_API_KEY:?set IAM_API_KEY in your environment or .env}
+      IAM_READ_API_KEY: ${IAM_READ_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - dev
+
   postgres:
     image: postgres:16-alpine
     container_name: iam-postgres
@@ -16,10 +33,12 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U iam_user -d iam_db" ]
+      test: ["CMD-SHELL", "pg_isready -U iam_user -d iam_db"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - dev
 
 volumes:
   postgres_data:
